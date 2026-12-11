@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>준비됐수다! – 탁상 명패 만들기</title>
+<!-- 외부 라이브러리: 엑셀 읽기(SheetJS), PPT 만들기(PptxGenJS) -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    color: #111; background: #f4f6f8;
+  }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .box { background: #fff; border: 1px solid #d6dbe0; border-radius: 6px; padding: 14px 16px; margin-bottom: 14px; max-width: 900px; }
+  table.list { border-collapse: collapse; width: 100%; }
+  table.list th, table.list td { border: 1px solid #d6dbe0; padding: 4px; font-size: 14px; }
+  table.list th { background: #eef2f6; font-weight: bold; }
+  table.list input { width: 100%; border: 0; padding: 6px; font-size: 14px; font-family: inherit; }
+  table.list td.no { width: 40px; text-align: center; color: #777; }
+  table.list td.del { width: 60px; text-align: center; }
+  button { font-family: inherit; font-size: 14px; padding: 7px 14px; border: 1px solid #b8c0c8; background: #fff; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #eef2f6; }
+  button.main { background: #2E86DE; color: #fff; border-color: #2E86DE; font-weight: bold; }
+  button.main:hover { background: #2470bd; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .hint { font-size: 13px; color: #555; }
+  .imgset { display: flex; gap: 24px; flex-wrap: wrap; }
+  .imgset label { display: block; font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+  .thumb { height: 40px; margin-top: 6px; border: 1px dashed #ccc; min-width: 120px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999; padding: 2px; }
+  .thumb img { height: 100%; }
+  #empty { color: #888; padding: 20px 0; }
+
+  /* ===== 행사 당일 날씨 ===== */
+  .wx-inputs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .wx-inputs label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: bold; }
+  .wx-inputs input, .wx-inputs select { font-family: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #b8c0c8; border-radius: 4px; min-width: 160px; }
+  .wx-msg { font-size: 14px; color: #555; padding: 8px 0 0; }
+  .wx-msg.err { color: #c0392b; }
+  .wx-sum { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; border-top: 1px solid #d6dbe0; padding-top: 12px; margin-top: 6px; }
+  .wx-sum .k { font-size: 12px; color: #666; }
+  .wx-sum .v { font-size: 15px; font-weight: bold; }
+  .wx-big { font-size: 26px; font-weight: bold; line-height: 1.2; }
+  table.wx-hours { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  table.wx-hours th, table.wx-hours td { border: 1px solid #d6dbe0; padding: 5px 8px; font-size: 13px; }
+  table.wx-hours th { background: #eef2f6; text-align: left; }
+  table.wx-hours td.n { text-align: right; }
+  table.wx-hours tr.start td { background: #eaf3fc; font-weight: bold; }
+  .wx-tips { list-style: none; padding: 0; margin: 12px 0 0; }
+  .wx-tips li { padding: 8px 10px; margin-bottom: 6px; font-size: 14px; border-left: 4px solid #2E86DE; background: #f4f8fc; }
+  .wx-tips li.warn { border-left-color: #e67e22; background: #fdf3e8; }
+  .wx-tips li.ok { border-left-color: #27ae60; background: #eef8f1; }
+
+  /* ===== 명패 (실제 크기: 가로 200mm, 세로 144mm) ===== */
+  .sheet { margin-bottom: 10mm; }
+  .plate {
+    position: relative; width: 200mm; height: 144mm;
+    background: #fff; color: #000; overflow: hidden;
+    outline: 0.3mm dashed #999;           /* 자르는 선 */
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  }
+  .plate::after {                          /* 접는 선 */
+    content: ""; position: absolute; left: 0; right: 0; top: 72mm;
+    border-top: 0.3mm dashed #bbb;
+  }
+  .face { position: absolute; left: 0; width: 200mm; height: 72mm; }
+  .face.bottom { top: 72mm; }
+  .face.top { top: 0; transform: rotate(180deg); }   /* 위쪽 면은 거꾸로 */
+  .band {
+    position: absolute; top: 0; left: 0; right: 0; height: 18mm;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 6mm;
+    border-bottom: 0.5mm solid #2E86DE;  /* 파란 구분선 */
+  }
+  .band img { height: 10.8mm; width: auto; max-width: 90mm; object-fit: contain; }
+  .dept {
+    position: absolute; top: 20mm; left: 0; right: 0;
+    text-align: center; font-size: 28pt; line-height: 1.3; white-space: nowrap;
+  }
+  .namerow {
+    position: absolute; top: 31mm; left: 0; right: 0; height: 37mm;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .namewrap { position: relative; display: inline-block; font-weight: bold; line-height: 1; white-space: nowrap; }
+  .rank {
+    position: absolute; left: 100%; bottom: 0; margin-left: 3mm;
+    font-size: 24pt; font-weight: normal; white-space: nowrap;
+  }
+
+  /* ===== 인쇄: A4 가로 한 장에 명패 하나, 실제 크기 ===== */
+  @page { size: A4 landscape; margin: 0; }
+  @media print {
+    body { padding: 0; background: #fff; }
+    .ui { display: none !important; }
+    #preview { padding: 0; border: 0; margin: 0; max-width: none; }
+    .sheet {
+      width: 297mm; height: 210mm; margin: 0;
+      display: flex; align-items: center; justify-content: center;
+      page-break-after: always; break-after: page;
+    }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ui">
+  <h1>준비됐수다! – 탁상 명패 만들기</h1>
+
+  <!-- 1. 명단 입력 -->
+  <div class="box">
+    <h2>1. 명단</h2>
+    <table class="list">
+      <thead><tr><th>번호</th><th>소속</th><th>성명</th><th>직급</th><th>삭제</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="row">
+      <button id="addRow">+ 행 추가</button>
+      <label class="hint">엑셀 올리기(.xlsx, .xls, .csv):
+        <input type="file" id="excel" accept=".xlsx,.xls,.csv">
+      </label>
+    </div>
+    <p class="hint">엑셀 첫 행이 "소속 / 성명 / 직급" 머리글이면 그 열을 읽고, 머리글이 없으면 1~3열 순서로 읽습니다. 엑셀을 올리면 지금 표의 명단은 엑셀 내용으로 바뀝니다. 성명이 빈 행은 명패를 만들지 않습니다.</p>
+  </div>
+
+  <!-- 2. 로고·문구 이미지 -->
+  <div class="box">
+    <h2>2. 로고·도정 문구 이미지</h2>
+    <div class="imgset">
+      <div>
+        <label>왼쪽: 도정 문구</label>
+        <input type="file" id="sloganFile" accept=".png,.jpg,.jpeg,.svg,image/*">
+        <div class="thumb" id="sloganThumb">없음</div>
+      </div>
+      <div>
+        <label>오른쪽: 기관 로고</label>
+        <input type="file" id="logoFile" accept=".png,.jpg,.jpeg,.svg,image/*">
+        <div class="thumb" id="logoThumb">없음</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 출력 -->
+  <div class="box">
+    <h2>3. 출력</h2>
+    <div class="row" style="margin-top:0">
+      <button class="main" id="printBtn">인쇄</button>
+      <button class="main" id="pptBtn">PPT로 저장</button>
+    </div>
+    <p class="hint">인쇄 설정에서 <b>배율 100%(실제 크기)</b>, <b>배경 그래픽 켜기</b>로 인쇄하세요. A4 가로 한 장에 명패 하나가 나옵니다.</p>
+  </div>
+
+  <!-- 4. 행사 당일 날씨 -->
+  <div class="box">
+    <h2>4. 행사 당일 날씨</h2>
+    <div class="wx-inputs">
+      <label>날짜<input type="date" id="wxDate"></label>
+      <label>지역<input type="text" id="wxPlace" placeholder="예: 제주, 서귀포, 강남구"></label>
+      <label>시작 시간<input type="time" id="wxTime"></label>
+      <label id="wxPickWrap" style="display:none">위치 선택<select id="wxPick"></select></label>
+    </div>
+    <div id="wxResult"><p class="wx-msg">날짜·지역·시작 시간을 모두 입력하면 예보와 준비 팁이 자동으로 나옵니다.</p></div>
+    <p class="hint">예보는 오늘부터 15일 뒤까지 볼 수 있습니다. 시작 시간부터 3시간 뒤까지를 행사 시간대로 보고 팁을 만듭니다. 자료: Open-Meteo</p>
+  </div>
+
+  <h2>미리보기 (실제 크기)</h2>
+</div>
+
+<!-- 4. 미리보기 (인쇄 시 이 부분만 나옴) -->
+<div id="preview">
+  <div id="empty" class="ui">명단을 입력하면 여기에 명패가 나타납니다.</div>
+  <div id="plates"></div>
+</div>
+
+<script>
+// ===== 기본값 =====
+const FONT = "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+let people = [{ dept: '총무과', name: '홍길동', rank: '주무관' }];   // 예시 1명
+const imgs = { slogan: null, logo: null };   // { src: PNG dataURL, ratio: 가로/세로 }
+
+// ===== 공통 도구 =====
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function validPeople() { return people.filter(p => (p.name || '').trim()); }
+
+// 글자 폭 측정(캔버스) → 화면과 PPT에서 같은 성명 크기를 쓰기 위함
+const ctx = document.createElement('canvas').getContext('2d');
+function textWidthPx(text, pt, bold) {
+  ctx.font = (bold ? 'bold ' : '') + pt + 'pt ' + FONT;
+  return ctx.measureText(text || '').width;
+}
+const MM = 96 / 25.4;               // 1mm = 3.78px
+const AVAIL_PX = 184 * MM;          // 성명 줄에 쓸 수 있는 폭(좌우 8mm 여백)
+const GAP_PX = 3 * MM;              // 성명과 직급 사이 간격
+
+// 성명이 폭을 넘으면 80pt부터 2pt씩 줄임 (직급 폭을 양쪽에 두어 가운데 정렬 유지)
+function fitNameSize(name, rank) {
+  let size = 80;
+  const rw = rank ? textWidthPx(rank, 24, false) + GAP_PX : 0;
+  while (size > 24 && textWidthPx(name, size, true) + 2 * rw > AVAIL_PX) size -= 2;
+  return size;
+}
+
+// ===== 명단 표 =====
+function renderTable() {
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = '';
+  people.forEach((p, i) => {
+    const tr = el('tr');
+    tr.appendChild(el('td', 'no', i + 1));
+    ['dept', 'name', 'rank'].forEach(k => {
+      const td = el('td');
+      const inp = el('input');
+      inp.value = p[k] || '';
+      inp.placeholder = { dept: '소속', name: '성명', rank: '직급' }[k];
+      inp.addEventListener('input', () => { people[i][k] = inp.value; renderPreview(); });
+      td.appendChild(inp);
+      tr.appendChild(td);
+    });
+    const td = el('td', 'del');
+    const b = el('button', '', '삭제');
+    b.addEventListener('click', () => { people.splice(i, 1); renderTable(); renderPreview(); });
+    td.appendChild(b);
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  });
+}
+document.getElementById('addRow').addEventListener('click', () => {
+  people.push({ dept: '', name: '', rank: '' });
+  renderTable();
+  const inputs = document.querySelectorAll('#tbody tr:last-child input');
+  if (inputs[0]) inputs[0].focus();
+});
+
+// ===== 명패 미리보기 =====
+function makeFace(p, size, pos) {
+  const face = el('div', 'face ' + pos);
+  // 접는 선 쪽 띠: 왼쪽 문구, 오른쪽 로고
+  const band = el('div', 'band');
+  [imgs.slogan, imgs.logo].forEach(im => {
+    const slot = el('div');
+    if (im) { const img = new Image(); img.src = im.src; slot.appendChild(img); }
+    band.appendChild(slot);
+  });
+  face.appendChild(band);
+  // 소속
+  face.appendChild(el('div', 'dept', p.dept || ''));
+  // 성명 + 직급(오른쪽 아래)
+  const row = el('div', 'namerow');
+  const wrap = el('span', 'namewrap', p.name);
+  wrap.style.fontSize = size + 'pt';
+  if (p.rank) wrap.appendChild(el('span', 'rank', p.rank));
+  row.appendChild(wrap);
+  face.appendChild(row);
+  return face;
+}
+function renderPreview() {
+  const box = document.getElementById('plates');
+  box.innerHTML = '';
+  const list = validPeople();
+  document.getElementById('empty').style.display = list.length ? 'none' : 'block';
+  list.forEach(p => {
+    const size = fitNameSize(p.name, p.rank);
+    const sheet = el('div', 'sheet');
+    const plate = el('div', 'plate');
+    plate.appendChild(makeFace(p, size, 'top'));      // 위쪽 면(거꾸로)
+    plate.appendChild(makeFace(p, size, 'bottom'));   // 아래쪽 면
+    sheet.appendChild(plate);
+    box.appendChild(sheet);
+  });
+}
+
+// ===== 엑셀 올리기 =====
+document.getElementById('excel').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+      if (!rows.length) { alert('엑셀에 내용이 없습니다.'); return; }
+      // 머리글 찾기
+      const head = rows[0].map(c => String(c).replace(/\s/g, ''));
+      const idx = {
+        dept: head.findIndex(c => c === '소속' || c === '부서'),
+        name: head.findIndex(c => c === '성명' || c === '이름'),
+        rank: head.findIndex(c => c === '직급' || c === '직위')
+      };
+      const hasHead = idx.dept >= 0 || idx.name >= 0 || idx.rank >= 0;
+      if (!hasHead) { idx.dept = 0; idx.name = 1; idx.rank = 2; }
+      const get = (r, i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
+      const list = rows.slice(hasHead ? 1 : 0)
+        .map(r => ({ dept: get(r, idx.dept), name: get(r, idx.name), rank: get(r, idx.rank) }))
+        .filter(p => p.dept || p.name || p.rank);          // 빈 행 건너뜀
+      if (!list.length) { alert('읽을 명단이 없습니다.'); return; }
+      people = list;
+      renderTable();
+      renderPreview();
+    } catch (err) {
+      alert('엑셀 파일을 읽지 못했습니다: ' + err.message);
+    }
+    e.target.value = '';   // 같은 파일 다시 올릴 수 있게
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+// ===== 이미지 올리기: PNG로 바꿔 저장(SVG도 PPT에 넣을 수 있게) =====
+function loadImage(file, key, thumbId) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth || 1200, h = img.naturalHeight || 400;   // 크기 정보 없는 SVG 대비
+      const H = 400, W = Math.round(H * w / h);                        // 높이 400px로 변환
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      cv.getContext('2d').drawImage(img, 0, 0, W, H);
+      imgs[key] = { src: cv.toDataURL('image/png'), ratio: W / H };
+      const th = document.getElementById(thumbId);
+      th.innerHTML = '';
+      const t = new Image(); t.src = imgs[key].src; th.appendChild(t);
+      renderPreview();
+    };
+    img.onerror = () => alert('이미지를 읽지 못했습니다.');
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+document.getElementById('sloganFile').addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0], 'slogan', 'sloganThumb'); });
+document.getElementById('logoFile').addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0], 'logo', 'logoThumb'); });
+
+// ===== 인쇄 =====
+document.getElementById('printBtn').addEventListener('click', () => {
+  if (!validPeople().length) { alert('명단을 입력해 주세요'); return; }
+  window.print();
+});
+
+// ===== PPT 저장 =====
+const cm = v => v / 2.54;   // cm → inch (PptxGenJS 단위)
+function ymd() {
+  const d = new Date();
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+}
+// 한 면 넣기. 좌표는 '아래쪽 면 기준, 접는 선에서부터' cm. 위쪽 면은 위치를 뒤집고 180도 회전
+function addFace(pptx, s, p, isTop) {
+  const size = fitNameSize(p.name, p.rank);
+  const pos = (x, y, w, h) => isTop
+    ? { x: cm(20 - x - w), y: cm(7.2 - y - h), w: cm(w), h: cm(h), rotate: 180 }
+    : { x: cm(x), y: cm(7.2 + y), w: cm(w), h: cm(h) };
+  // 띠 이미지 (높이 1.08cm = 띠의 60%, 최대 폭 9cm)
+  const addImg = (im, left) => {
+    if (!im) return;
+    let h = 1.08, w = h * im.ratio;
+    if (w > 9) { w = 9; h = w / im.ratio; }
+    const x = left ? 0.6 : 20 - 0.6 - w;
+    s.addImage({ data: im.src.replace(/^data:/, ''), ...pos(x, 0.9 - h / 2, w, h) });
+  };
+  addImg(imgs.slogan, true);
+  addImg(imgs.logo, false);
+  // 파란 구분선 (0.5mm ≈ 1.4pt)
+  s.addShape(pptx.ShapeType.line, {
+    x: 0, y: cm(isTop ? 7.2 - 1.8 : 7.2 + 1.8), w: cm(20), h: 0,
+    line: { color: '2E86DE', width: 1.4 }
+  });
+  const base = { fontFace: 'Malgun Gothic', color: '000000', margin: 0 };
+  // 소속
+  if (p.dept) s.addText(p.dept, { ...base, ...pos(0, 2.0, 20, 1.3), fontSize: 28, align: 'center', valign: 'middle' });
+  // 성명
+  s.addText(p.name, { ...base, ...pos(0, 3.0, 20, 3.6), fontSize: size, bold: true, align: 'center', valign: 'middle' });
+  // 직급: 성명 오른쪽 아래
+  if (p.rank) {
+    const nameW = textWidthPx(p.name, size, true) / 96 * 2.54;
+    const rx = 10 + nameW / 2 + 0.3;
+    s.addText(p.rank, { ...base, ...pos(rx, 5.0, Math.max(1, 20 - rx - 0.2), 1.2), fontSize: 24, align: 'left', valign: 'bottom' });
+  }
+}
+document.getElementById('pptBtn').addEventListener('click', async () => {
+  const list = validPeople();
+  if (!list.length) { alert('명단을 입력해 주세요'); return; }
+  if (typeof PptxGenJS === 'undefined') { alert('PPT 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  const pptx = new PptxGenJS();
+  pptx.defineLayout({ name: 'NAMEPLATE', width: cm(20), height: cm(14.4) });   // 명패와 같은 크기
+  pptx.layout = 'NAMEPLATE';
+  list.forEach(p => {
+    const s = pptx.addSlide();
+    s.background = { color: 'FFFFFF' };
+    // 접는 선 표시(회색 점선)
+    s.addShape(pptx.ShapeType.line, { x: 0, y: cm(7.2), w: cm(20), h: 0, line: { color: 'BBBBBB', width: 0.5, dashType: 'dash' } });
+    addFace(pptx, s, p, true);    // 위쪽 면(거꾸로)
+    addFace(pptx, s, p, false);   // 아래쪽 면
+  });
+  await pptx.writeFile({ fileName: '명패_' + ymd() + '.pptx' });
+});
+
+// ===== 행사 당일 날씨 (Open-Meteo, 키 필요 없음) =====
+const WX_CODE = {
+  0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림', 45: '안개', 48: '짙은 안개',
+  51: '약한 이슬비', 53: '이슬비', 55: '강한 이슬비', 56: '어는 이슬비', 57: '강한 어는 이슬비',
+  61: '약한 비', 63: '비', 65: '강한 비', 66: '어는 비', 67: '강한 어는 비',
+  71: '약한 눈', 73: '눈', 75: '많은 눈', 77: '싸락눈',
+  80: '약한 소나기', 81: '소나기', 82: '강한 소나기', 85: '약한 눈 소나기', 86: '강한 눈 소나기',
+  95: '뇌우', 96: '우박 동반 뇌우', 99: '강한 우박 동반 뇌우'
+};
+const wxName = c => WX_CODE[c] || '-';
+const wxEl = id => document.getElementById(id);
+const wxEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const wxNum = (v, unit, digits) => (v == null || isNaN(v)) ? '-' : (digits ? Number(v).toFixed(digits) : Math.round(v)) + unit;
+function wxDstr(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+const WX_MIN = wxDstr(new Date());
+const WX_MAX = (() => { const d = new Date(); d.setDate(d.getDate() + 15); return wxDstr(d); })();
+wxEl('wxDate').min = WX_MIN;
+wxEl('wxDate').max = WX_MAX;
+
+function wxMsg(text, isErr) {
+  wxEl('wxResult').innerHTML = '<p class="wx-msg' + (isErr ? ' err' : '') + '">' + wxEsc(text) + '</p>';
+}
+
+// 지역 이름 → 좌표 (국내 결과를 먼저)
+const wxGeoCache = {};
+async function wxGeocode(q) {
+  if (wxGeoCache[q]) return wxGeoCache[q];
+  const names = [q];
+  const last = q.split(/\s+/).pop();
+  if (last !== q) names.push(last);
+  names.slice().forEach(n => {
+    const cut = n.replace(/(특별자치도|특별자치시|특별시|광역시|시|군|구|도)$/, '');
+    if (cut && cut !== n) names.push(cut);
+  });
+  for (const n of names) {
+    const url = 'https://geocoding-api.open-meteo.com/v1/search?count=10&language=ko&format=json&name=' + encodeURIComponent(n);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('위치 검색에 실패했습니다');
+    const data = await res.json();
+    if (data.results && data.results.length) {
+      const list = data.results.slice().sort((a, b) => (b.country_code === 'KR') - (a.country_code === 'KR'));
+      wxGeoCache[q] = list;
+      return list;
+    }
+  }
+  wxGeoCache[q] = [];
+  return [];
+}
+function wxPlaceLabel(p) {
+  const parts = [p.name, p.admin2, p.admin1, p.country_code === 'KR' ? '' : p.country].filter(Boolean);
+  return parts.filter((v, i) => parts.indexOf(v) === i).join(', ');
+}
+
+async function wxForecast(loc, date) {
+  const params = new URLSearchParams({
+    latitude: loc.latitude,
+    longitude: loc.longitude,
+    timezone: 'auto',
+    start_date: date,
+    end_date: date,
+    wind_speed_unit: 'ms',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,uv_index',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset'
+  });
+  const res = await fetch('https://api.open-meteo.com/v1/forecast?' + params.toString());
+  if (!res.ok) {
+    let reason = '';
+    try { reason = (await res.json()).reason || ''; } catch (e) { }
+    throw new Error(reason || '예보 요청에 실패했습니다');
+  }
+  return res.json();
+}
+
+// 행사 시간대 날씨로 준비 팁 만들기
+function wxTips(w, sunset) {
+  const t = [];
+  if (w.thunder) t.push(['warn', '뇌우 예보가 있습니다. 야외 행사라면 실내로 옮기거나 일정 조정을 검토하세요.']);
+  if (w.pop >= 60 || w.rain >= 1) {
+    t.push(['warn', '비 올 가능성이 높습니다(강수확률 최대 ' + w.pop + '%). 우산·우비를 넉넉히 준비하고, 입구에 우산 비닐·우산꽂이와 미끄럼 방지 매트를 두세요.']);
+  } else if (w.pop >= 30 || w.rain > 0) {
+    t.push(['info', '비가 올 수 있습니다(강수확률 최대 ' + w.pop + '%). 접이식 우산을 챙기고 여분 우산을 몇 개 준비해 두세요.']);
+  }
+  if (w.snow) t.push(['warn', '눈 예보가 있습니다. 출입구 제설·미끄럼 대비를 하고, 참석자에게 이동 시간을 넉넉히 잡도록 안내하세요.']);
+  if (w.freezing) t.push(['warn', '어는 비 예보가 있습니다. 도로와 계단이 얼 수 있으니 결빙에 대비하세요.']);
+  if (w.minApp <= -5) t.push(['warn', '체감온도가 ' + Math.round(w.minApp) + '°C까지 내려갑니다. 실내 난방을 미리 켜 두고 핫팩을 준비하세요. 대기 줄은 실내로 잡는 것이 좋습니다.']);
+  else if (w.minApp <= 5) t.push(['info', '쌀쌀합니다(체감 ' + Math.round(w.minApp) + '°C). 두꺼운 겉옷을 챙기고, 야외에서 기다릴 일이 있으면 핫팩을 준비하세요.']);
+  else if (w.minApp <= 12) t.push(['info', '선선합니다(체감 ' + Math.round(w.minApp) + '°C). 가벼운 겉옷을 챙기세요.']);
+  if (w.maxApp >= 33) t.push(['warn', '체감온도가 ' + Math.round(w.maxApp) + '°C로 매우 덥습니다. 생수·그늘막·냉방을 준비하고 야외 대기 시간을 줄이세요.']);
+  else if (w.maxApp >= 28) t.push(['info', '덥습니다(체감 ' + Math.round(w.maxApp) + '°C). 생수를 준비하고 냉방을 미리 점검하세요.']);
+  if (w.wind >= 14 || w.gust >= 20) t.push(['warn', '바람이 매우 강합니다(최대 ' + w.wind.toFixed(1) + 'm/s, 돌풍 ' + w.gust.toFixed(1) + 'm/s). 현수막·배너·천막을 단단히 고정하거나 실내로 옮기세요.']);
+  else if (w.wind >= 7 || w.gust >= 12) t.push(['info', '바람이 다소 강합니다(최대 ' + w.wind.toFixed(1) + 'm/s). 야외 현수막·배너를 고정하고, 명패·인쇄물이 날리지 않게 하세요.']);
+  if (w.fog) t.push(['info', '안개 예보가 있습니다. 교통이 늦어질 수 있으니 참석자에게 일찍 출발하도록 안내하세요.']);
+  if (w.uv >= 6) t.push(['info', '자외선이 강합니다(자외선 지수 ' + Math.round(w.uv) + '). 야외라면 모자·선크림·그늘을 준비하세요.']);
+  if (sunset && w.endTime > sunset && w.startTime < sunset) t.push(['info', '행사 중에 해가 집니다(일몰 ' + sunset + '). 야외라면 조명을 준비하세요.']);
+  if (!t.length) t.push(['ok', '특별히 챙길 것이 없는 날씨입니다.']);
+  return t;
+}
+
+function wxRender(data, loc, date, time) {
+  const H = data.hourly, D = data.daily;
+  const hh = time.slice(0, 2);
+  const start = H.time.indexOf(date + 'T' + hh + ':00');
+  if (start < 0) { wxMsg('해당 시간의 예보를 찾지 못했습니다.', true); return; }
+  const end = Math.min(start + 3, H.time.length - 1);
+  const idx = [];
+  for (let i = start; i <= end; i++) idx.push(i);
+  const pick = k => idx.map(i => H[k][i]).filter(v => v != null);
+  const max = a => a.length ? Math.max(...a) : 0;
+  const min = a => a.length ? Math.min(...a) : 99;
+  const codes = pick('weather_code');
+  const w = {
+    pop: max(pick('precipitation_probability')),
+    rain: pick('precipitation').reduce((a, b) => a + b, 0),
+    minApp: min(pick('apparent_temperature')),
+    maxApp: max(pick('apparent_temperature')),
+    wind: max(pick('wind_speed_10m')),
+    gust: max(pick('wind_gusts_10m')),
+    uv: max(pick('uv_index')),
+    thunder: codes.some(c => c >= 95),
+    snow: codes.some(c => [71, 73, 75, 77, 85, 86].includes(c)),
+    freezing: codes.some(c => [56, 57, 66, 67].includes(c)),
+    fog: codes.some(c => c === 45 || c === 48),
+    startTime: hh + ':00',
+    endTime: String(Number(hh) + 3).padStart(2, '0') + ':00'
+  };
+  const sunrise = D.sunrise && D.sunrise[0] ? D.sunrise[0].slice(11, 16) : '';
+  const sunset = D.sunset && D.sunset[0] ? D.sunset[0].slice(11, 16) : '';
+  const dd = new Date(date + 'T00:00');
+  const dayLabel = (dd.getMonth() + 1) + '월 ' + dd.getDate() + '일(' + '일월화수목금토'[dd.getDay()] + ')';
+
+  let html = '';
+  html += '<div class="wx-sum">';
+  html += '<div><div class="k">' + wxEsc(dayLabel + ' ' + time + ' · ' + wxPlaceLabel(loc)) + '</div>';
+  html += '<div class="wx-big">' + wxEsc(wxName(H.weather_code[start])) + ' ' + wxNum(H.temperature_2m[start], '°C') + '</div>';
+  html += '<div class="k">체감 ' + wxNum(H.apparent_temperature[start], '°C') + '</div></div>';
+  html += '<div><div class="k">하루 최저 / 최고</div><div class="v">' + wxNum(D.temperature_2m_min[0], '°C') + ' / ' + wxNum(D.temperature_2m_max[0], '°C') + '</div></div>';
+  html += '<div><div class="k">하루 강수확률(최대)</div><div class="v">' + wxNum(D.precipitation_probability_max[0], '%') + '</div></div>';
+  html += '<div><div class="k">일출 / 일몰</div><div class="v">' + wxEsc((sunrise || '-') + ' / ' + (sunset || '-')) + '</div></div>';
+  html += '</div>';
+
+  html += '<table class="wx-hours"><thead><tr><th>시간</th><th>날씨</th><th>기온</th><th>체감</th><th>강수확률</th><th>강수량</th><th>바람</th></tr></thead><tbody>';
+  idx.forEach(i => {
+    html += '<tr' + (i === start ? ' class="start"' : '') + '>';
+    html += '<td>' + H.time[i].slice(11, 16) + (i === start ? ' (시작)' : '') + '</td>';
+    html += '<td>' + wxEsc(wxName(H.weather_code[i])) + '</td>';
+    html += '<td class="n">' + wxNum(H.temperature_2m[i], '°C') + '</td>';
+    html += '<td class="n">' + wxNum(H.apparent_temperature[i], '°C') + '</td>';
+    html += '<td class="n">' + wxNum(H.precipitation_probability[i], '%') + '</td>';
+    html += '<td class="n">' + wxNum(H.precipitation[i], 'mm', 1) + '</td>';
+    html += '<td class="n">' + wxNum(H.wind_speed_10m[i], 'm/s', 1) + '</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+
+  html += '<h2 style="margin-top:14px">준비 팁</h2><ul class="wx-tips">';
+  wxTips(w, sunset).forEach(([lv, txt]) => { html += '<li class="' + lv + '">' + wxEsc(txt) + '</li>'; });
+  html += '</ul>';
+
+  const notes = [];
+  const daysLeft = Math.round((dd - new Date(WX_MIN + 'T00:00')) / 86400000);
+  if (daysLeft >= 7) notes.push('행사까지 ' + daysLeft + '일 남아 예보가 바뀔 수 있습니다. 2~3일 전과 전날에 다시 확인하세요.');
+  if (idx.length < 4) notes.push('자정 이후 시간은 이 표에 포함되지 않습니다.');
+  if (date === WX_MIN && time < new Date().toTimeString().slice(0, 5)) notes.push('입력한 시작 시간이 이미 지났습니다.');
+  if (notes.length) html += '<p class="hint">' + notes.map(wxEsc).join('<br>') + '</p>';
+
+  wxEl('wxResult').innerHTML = html;
+}
+
+let wxSeq = 0, wxTimer = null, wxPlaces = [];
+async function wxRun(fromPick) {
+  const date = wxEl('wxDate').value, time = wxEl('wxTime').value, place = wxEl('wxPlace').value.trim();
+  if (!date || !time || !place) {
+    wxSeq++;
+    wxMsg('날짜·지역·시작 시간을 모두 입력하면 예보와 준비 팁이 자동으로 나옵니다.');
+    return;
+  }
+  if (date < WX_MIN || date > WX_MAX) {
+    wxSeq++;
+    wxMsg('예보는 ' + WX_MIN + '부터 ' + WX_MAX + '까지 볼 수 있습니다. 날짜를 다시 골라 주세요.', true);
+    return;
+  }
+  const seq = ++wxSeq;
+  wxMsg('날씨를 불러오는 중…');
+  try {
+    if (!fromPick) {
+      wxPlaces = await wxGeocode(place);
+      if (seq !== wxSeq) return;
+      const sel = wxEl('wxPick');
+      sel.innerHTML = '';
+      wxPlaces.forEach((p, i) => { const o = el('option', '', wxPlaceLabel(p)); o.value = i; sel.appendChild(o); });
+      wxEl('wxPickWrap').style.display = wxPlaces.length > 1 ? 'flex' : 'none';
+    }
+    if (!wxPlaces.length) {
+      wxMsg('"' + place + '" 지역을 찾지 못했습니다. 시·군 이름으로 다시 입력해 보세요. (예: 제주, 수원, 해운대)', true);
+      return;
+    }
+    const loc = wxPlaces[Number(wxEl('wxPick').value) || 0];
+    const data = await wxForecast(loc, date);
+    if (seq !== wxSeq) return;
+    wxRender(data, loc, date, time);
+  } catch (e) {
+    if (seq === wxSeq) wxMsg('날씨를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요. (' + e.message + ')', true);
+  }
+}
+function wxLater(ms) { clearTimeout(wxTimer); wxTimer = setTimeout(() => wxRun(false), ms); }
+wxEl('wxDate').addEventListener('change', () => wxLater(0));
+wxEl('wxTime').addEventListener('change', () => wxLater(0));
+wxEl('wxPlace').addEventListener('input', () => wxLater(700));
+wxEl('wxPick').addEventListener('change', () => { clearTimeout(wxTimer); wxRun(true); });
+
+// ===== 시작 =====
+renderTable();
+renderPreview();
+</script>
+</body>
+</html>
